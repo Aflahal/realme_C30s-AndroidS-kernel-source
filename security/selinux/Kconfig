@@ -107,3 +107,13 @@ config SELINUX_AVC_BACKTRACE
        log,If this option is selected, the function of avc_backtrace can be used.
 
        If you are unsure how to answer this question, answer N.
+
+config SECURITY_PERMISSIVE_SELINUX
+	bool "NSA SELinux Force permissive mode"
+	depends on SECURITY_SELINUX
+	default n
+	help
+	  Keep SELinux in permissive mode regardless of the boot
+	  parameters. Denials are logged but not enforced.
+
+	  If you are unsure, say N.
