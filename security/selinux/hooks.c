@@ -109,7 +109,11 @@ struct selinux_state selinux_state;
 static atomic_t selinux_secmark_refcount = ATOMIC_INIT(0);
 
 #ifdef CONFIG_SECURITY_SELINUX_DEVELOP
+#ifdef CONFIG_SECURITY_PERMISSIVE_SELINUX
+static int selinux_enforcing_boot = 0;
+#else
 static int selinux_enforcing_boot;
+#endif
 
 static int __init enforcing_setup(char *str)
 {
