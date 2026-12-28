@@ -58,17 +58,17 @@
 		};
 
 		/* Only used for iq, will be removed in normal mode by uboot */
-		iq_reserved: iq-mem@84d80000{
+		iq_reserved: iq-mem@84e00000 {
 			compatible = "sprd,iq-mem";
-			reg = <0x0 0x84d80000 0x0 0x4000000>;
+			reg = <0x0 0x84e00000 0x0 0x04000000>;
 		};
 
 		cp_reserved: cp-modem@89600000 {
 			reg = <0x0 0x89600000 0x0 0x03e80000>;
 		};
 
-		smem_reserved: sipc-mem@8e000000 {
-			reg = <0x0 0x8e000000 0x0 0x00980000>;
+		smem_reserved: sipc-mem@88e00000 {
+			reg = <0x0 0x88e00000 0x0 0x00800000>;
 		};
 
 		/* The uboot_log_reserved node is added in uboot. base:0x9de8 0000, size:0x80000 */
@@ -82,12 +82,12 @@
 		};
 
 		/* must be 1M aligned */
-		sml_reserved: sml-mem@b0000000 {
-			reg = <0x0 0xb0000000 0x0 0x00020000>;
+		sml_reserved: sml-mem@94000000 {
+			reg = <0x0 0x94000000 0x0 0x00040000>;
 		};
 
-		tos_reserved: tos-mem@b0020000{
-			reg = <0x0 0xb0020000 0x0 0x01fe0000>;
+		tos_reserved: tos-mem@94040000 {
+			reg = <0x0 0x94040000 0x0 0x01fc0000>;
 		};
 
 		tos_shm_reserved: sh-mem@b2000000{
