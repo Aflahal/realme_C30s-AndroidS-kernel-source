@@ -80,7 +80,7 @@
 		/* <&mailbox  channel_id  is_no_wakeup(default 0)> */
 		mboxes = <&mailbox 2 0>;
 		/* This is temporary plan*/
-		sprd,smem-info = <0x8e000000 0x8e000000 0x980000>;
+		sprd,smem-info = <0x88e00000 0x88e00000 0x800000>;
 
 		imsbr_data: channel@2 {
 			compatible = "sprd,spool";
