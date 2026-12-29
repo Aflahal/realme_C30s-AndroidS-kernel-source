@@ -478,7 +478,7 @@ void dbg_fb_mark(unsigned int slot, u32 val, bool zebra)
 	u32 *fb;
 	unsigned int i;
 
-	if (strstr(boot_command_line, "androidboot.mode=recovery"))
+	if (!saved_command_line ||strstr(saved_command_line, "androidboot.mode=recovery"))
 		return;
 
 	fb = memremap(addr, 0x10000, MEMREMAP_WB);
