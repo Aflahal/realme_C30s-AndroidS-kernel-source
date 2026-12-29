@@ -110,6 +110,8 @@
 
 static int kernel_init(void *);
 
+extern void dbg_fb_mark(unsigned int slot, u32 val, bool zebra);
+
 extern void init_IRQ(void);
 extern void radix_tree_init(void);
 
@@ -1495,7 +1497,9 @@ static noinline void __init kernel_init_freeable(void)
 	do_pre_smp_initcalls();
 	lockup_detector_init();
 
+	dbg_fb_mark(1, 0xf800f800U, false); /* Slot 1: before smp_init */
 	smp_init();
+	dbg_fb_mark(2, 0xff00ff00U, false); /* Slot 2: after smp_init */
 	sched_init_smp();
 
 	page_alloc_init_late();
