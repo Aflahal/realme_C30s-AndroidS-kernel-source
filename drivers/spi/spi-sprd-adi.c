@@ -475,15 +475,27 @@ static int sprd_adi_restart_handler(struct notifier_block *this,
 	val |= reboot_mode;
 	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->rst_sts, val);
 
-	/*enable register reboot mode*/
-	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->swrst_base, &val);
-	val |= REG_RST_EN;
-	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->swrst_base, val);
+	/* reset via watchdog, same as 4.14 */
+	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->wdg_en, &val);
+	val |= BIT_WDG_EN;
+	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->wdg_en, val);
+	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->wdg_clk, &val);
+	val |= BIT_WDG_EN;
+	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->wdg_clk, val);
+	{
+		u32 wdg = sadi->slave_pbase + sadi->data->wdg_base;
 
-	/*enable soft reboot mode */
-	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->softrst_base, &val);
-	val |= REG_SOFT_RST;
-	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->softrst_base, val);
+		sprd_adi_write(sadi, wdg + REG_WDG_LOCK, WDG_UNLOCK_KEY);
+		sprd_adi_read(sadi, wdg + REG_WDG_CTRL, &val);
+		val |= BIT_WDG_NEW;
+		sprd_adi_write(sadi, wdg + REG_WDG_CTRL, val);
+		sprd_adi_write(sadi, wdg + REG_WDG_LOAD_LOW, WDG_LOAD_VAL & WDG_LOAD_MASK);
+		sprd_adi_write(sadi, wdg + REG_WDG_LOAD_HIGH, 0);
+		sprd_adi_read(sadi, wdg + REG_WDG_CTRL, &val);
+		val |= BIT_WDG_RUN | BIT_WDG_RST;
+		sprd_adi_write(sadi, wdg + REG_WDG_CTRL, val);
+		sprd_adi_write(sadi, wdg + REG_WDG_LOCK, ~WDG_UNLOCK_KEY);
+	}
 
 	mdelay(1000);
 
