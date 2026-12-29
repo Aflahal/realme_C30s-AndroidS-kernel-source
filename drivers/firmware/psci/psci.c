@@ -523,7 +523,7 @@ static int __init psci_probe(void)
 		int chunk, off;
 		u32 __iomem *fb;
 
-		for (chunk = 0; chunk < 9; chunk++) {
+		for (chunk = 0; chunk < 19; chunk++) {
 			fb = early_ioremap(0xfd580000ULL + (chunk * 0x10000ULL),
 					   0x10000);
 			if (!fb)
