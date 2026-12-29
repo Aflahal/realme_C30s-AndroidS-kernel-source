@@ -1477,12 +1477,11 @@ static int sprd_panel_probe(struct mipi_dsi_device *slave)
 	}
 
 	/* liusiyu silence mode */
-	//panel->enabled = true;
-	if(!strcmp(bootmode, "silent")){
-        panel->enabled = false;
-    }else{
-        panel->enabled = true;
-    }
+	if (bootmode && !strcmp(bootmode, "silent")) {
+		panel->enabled = false;
+	} else {
+		panel->enabled = true;
+	}
 
 	/* liusiyu silence mode */
 	get_hardware_info_data(HWID_LCM, panel->lcd_name);
