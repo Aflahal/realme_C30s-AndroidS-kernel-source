@@ -1300,6 +1300,15 @@ static void __init do_initcalls(void)
 	int level;
 	size_t len = strlen(saved_command_line) + 1;
 	char *command_line;
+	static const u32 dbg_lvl_colors[7] = {
+		0xff00ff00U, /* level 0 (pure)     -> Slot 2: Green */
+		0xff0000ffU, /* level 1 (core)     -> Slot 3: Blue */
+		0xffffff00U, /* level 2 (postcore) -> Slot 4: Yellow */
+		0xffff00ffU, /* level 3 (arch)     -> Slot 5: Magenta/Purple */
+		0xff00ffffU, /* level 4 (subsys)   -> Slot 6: Cyan */
+		0xffffffffU, /* level 5 (fs)       -> Slot 7: White */
+		0xffffffffU, /* level 6 (device)   -> Slot 8: Zebra */
+	};
 
 	command_line = kzalloc(len, GFP_KERNEL);
 	if (!command_line)
@@ -1308,6 +1317,8 @@ static void __init do_initcalls(void)
 	for (level = 0; level < ARRAY_SIZE(initcall_levels) - 1; level++) {
 		/* Parser modifies command_line, restore it each time */
 		strcpy(command_line, saved_command_line);
+		if (level <= 6)
+			dbg_fb_mark(2 + level, dbg_lvl_colors[level], level == 6);
 		do_initcall_level(level, command_line);
 	}
 
@@ -1497,9 +1508,8 @@ static noinline void __init kernel_init_freeable(void)
 	do_pre_smp_initcalls();
 	lockup_detector_init();
 
-	dbg_fb_mark(1, 0xf800f800U, false); /* Slot 1: before smp_init */
 	smp_init();
-	dbg_fb_mark(2, 0xff00ff00U, false); /* Slot 2: after smp_init */
+	dbg_fb_mark(1, 0xffff0000U, false); /* Slot 1: after smp_init */
 	sched_init_smp();
 
 	page_alloc_init_late();
