@@ -8,7 +8,9 @@
 #include <linux/hwspinlock.h>
 #include <linux/init.h>
 #include <linux/io.h>
+#include <linux/jiffies.h>
 #include <linux/kernel.h>
+#include <linux/kmsg_dump.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
@@ -17,6 +19,8 @@
 #include <linux/spi/spi.h>
 #include <linux/spi/spi_sprd_adi.h>
 #include <linux/sizes.h>
+#include <linux/workqueue.h>
+
 
 
 /* Registers definitions for ADI controller */
@@ -417,6 +421,45 @@ static int sprd_adi_transfer_one(struct spi_controller *ctlr,
 	return 0;
 }
 
+/* DEBUG TEMP: hooks ramoops then reboot recovery  */
+static bool dbg_force_recovery_reboot;
+static struct delayed_work dbg_reboot_work;
+
+static bool dbg_is_normal_boot(void)
+{
+	struct device_node *cmdline_node;
+	const char *cmd_line;
+	bool is_normal = true;
+
+	cmdline_node = of_find_node_by_path("/chosen");
+	if (!cmdline_node)
+		return false;
+
+	if (of_property_read_string(cmdline_node, "bootargs", &cmd_line)) {
+		of_node_put(cmdline_node);
+		return false;
+	}
+
+	if (strstr(cmd_line, "androidboot.mode=recovery") ||
+	    strstr(cmd_line, "androidboot.mode=charger") ||
+	    strstr(cmd_line, "androidboot.mode=cali") ||
+	    strstr(cmd_line, "androidboot.mode=autotest") ||
+	    strstr(cmd_line, "boot_mode=recovery") ||
+	    strstr(cmd_line, "boot_mode=charger"))
+		is_normal = false;
+
+	of_node_put(cmdline_node);
+	return is_normal;
+}
+
+static void dbg_reboot_work_fn(struct work_struct *work)
+{
+	pr_emerg("dbg_normal_boot: 45s reached, dumping kmsg & rebooting to recovery\n");
+	kmsg_dump(KMSG_DUMP_PANIC);
+	emergency_restart();
+}
+
+
 static void sprd_adi_set_wdt_rst_mode(struct sprd_adi *sadi)
 {
 #if IS_ENABLED(CONFIG_SPRD_WATCHDOG) || IS_ENABLED(CONFIG_SPRD_WATCHDOG_FIQ)
@@ -424,10 +467,16 @@ static void sprd_adi_set_wdt_rst_mode(struct sprd_adi *sadi)
 
 	/* Init watchdog reset mode */
 	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->rst_sts, &val);
-	val |= HWRST_STATUS_WATCHDOG;
+	if (dbg_force_recovery_reboot) {
+		val &= ~HWRST_STATUS_WATCHDOG;
+		val |= HWRST_STATUS_RECOVERY;
+	} else {
+		val |= HWRST_STATUS_WATCHDOG;
+	}
 	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->rst_sts, val);
 #endif
 }
+
 
 static int sprd_adi_restart_handler(struct notifier_block *this,
 				    unsigned long mode, void *cmd)
@@ -468,6 +517,17 @@ static int sprd_adi_restart_handler(struct notifier_block *this,
 		reboot_mode = HWRST_STATUS_SILENT;
 	else
 		reboot_mode = HWRST_STATUS_NORMAL;
+
+	/* DEBUG TEMP: force reboot normal boot to recovery  */
+	if (dbg_force_recovery_reboot)
+		reboot_mode = HWRST_STATUS_RECOVERY;
+
+	/* Record the reboot mode */
+	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->rst_sts, &val);
+	val &= ~HWRST_STATUS_WATCHDOG;
+	val |= reboot_mode;
+	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->rst_sts, val);
+
 
 	/* Record the reboot mode */
 	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->rst_sts, &val);
@@ -651,7 +711,14 @@ static int sprd_adi_probe(struct platform_device *pdev)
 	}
 
 	sprd_adi_hw_init(sadi);
+	sprd_adi_hw_init(sadi);
+	dbg_force_recovery_reboot = dbg_is_normal_boot();
+	if (dbg_force_recovery_reboot) {
+		console_loglevel = 8;
+		pr_emerg("dbg_normal_boot: active, auto-recovery in 45s\n");
+	}
 	sprd_adi_set_wdt_rst_mode(sadi);
+
 
 	ctlr->dev.of_node = pdev->dev.of_node;
 	ctlr->bus_num = pdev->id;
@@ -675,6 +742,10 @@ static int sprd_adi_probe(struct platform_device *pdev)
 	}
 
 	g_sadi = sadi;
+	if (dbg_force_recovery_reboot) {
+		INIT_DELAYED_WORK(&dbg_reboot_work, dbg_reboot_work_fn);
+		schedule_delayed_work(&dbg_reboot_work, msecs_to_jiffies(45000));
+	}
 	return 0;
 
 put_ctlr:
@@ -687,6 +758,8 @@ static int sprd_adi_remove(struct platform_device *pdev)
 	struct spi_controller *ctlr = dev_get_drvdata(&pdev->dev);
 	struct sprd_adi *sadi = spi_controller_get_devdata(ctlr);
 
+	if (dbg_force_recovery_reboot)
+		cancel_delayed_work_sync(&dbg_reboot_work);
 	unregister_restart_handler(&sadi->restart_handler);
 	return 0;
 }
