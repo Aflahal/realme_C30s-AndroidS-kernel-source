@@ -10,7 +10,6 @@
 #include <linux/io.h>
 #include <linux/jiffies.h>
 #include <linux/kernel.h>
-#include <linux/kmsg_dump.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/of_device.h>
@@ -452,10 +451,40 @@ static bool dbg_is_normal_boot(void)
 	return is_normal;
 }
 
+static void dbg_arm_pmic_wdt_55s(struct sprd_adi *sadi)
+{
+	u32 val = 0;
+	u32 wdg = sadi->slave_pbase + sadi->data->wdg_base;
+
+	/* Set 0xed8 to HWRST_STATUS_RECOVERY without depend to #if CONFIG_SPRD_WATCHDOG */
+	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->rst_sts, &val);
+	val &= ~HWRST_STATUS_WATCHDOG;
+	val |= HWRST_STATUS_RECOVERY;
+	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->rst_sts, val);
+
+	/* Arm watchdog hardware PMIC for 55 seconds (0x1b8000 @ 32768 Hz) */
+	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->wdg_en, &val);
+	val |= BIT_WDG_EN;
+	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->wdg_en, val);
+	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->wdg_clk, &val);
+	val |= BIT_WDG_EN;
+	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->wdg_clk, val);
+
+	sprd_adi_write(sadi, wdg + REG_WDG_LOCK, WDG_UNLOCK_KEY);
+	sprd_adi_read(sadi, wdg + REG_WDG_CTRL, &val);
+	val |= BIT_WDG_NEW;
+	sprd_adi_write(sadi, wdg + REG_WDG_CTRL, val);
+	sprd_adi_write(sadi, wdg + REG_WDG_LOAD_LOW, 0x8000);
+	sprd_adi_write(sadi, wdg + REG_WDG_LOAD_HIGH, 0x001b);
+	sprd_adi_read(sadi, wdg + REG_WDG_CTRL, &val);
+	val |= BIT_WDG_RUN | BIT_WDG_RST;
+	sprd_adi_write(sadi, wdg + REG_WDG_CTRL, val);
+	sprd_adi_write(sadi, wdg + REG_WDG_LOCK, ~WDG_UNLOCK_KEY);
+}
+
 static void dbg_reboot_work_fn(struct work_struct *work)
 {
-	pr_emerg("dbg_normal_boot: 45s reached, dumping kmsg & rebooting to recovery\n");
-	kmsg_dump(KMSG_DUMP_PANIC);
+	pr_emerg("dbg_normal_boot: 40s reached, emergency_restart to recovery\n");
 	emergency_restart();
 }
 
@@ -711,14 +740,14 @@ static int sprd_adi_probe(struct platform_device *pdev)
 	}
 
 	sprd_adi_hw_init(sadi);
-	sprd_adi_hw_init(sadi);
 	dbg_force_recovery_reboot = dbg_is_normal_boot();
+	sprd_adi_set_wdt_rst_mode(sadi);
 	if (dbg_force_recovery_reboot) {
 		console_loglevel = 8;
-		pr_emerg("dbg_normal_boot: active, auto-recovery in 45s\n");
+		panic_timeout = 5;
+		pr_emerg("dbg_normal_boot: active, sw=40s hw_wdt=55s\n");
+		dbg_arm_pmic_wdt_55s(sadi);
 	}
-	sprd_adi_set_wdt_rst_mode(sadi);
-
 
 	ctlr->dev.of_node = pdev->dev.of_node;
 	ctlr->bus_num = pdev->id;
