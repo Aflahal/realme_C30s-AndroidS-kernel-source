@@ -1215,6 +1215,140 @@ static inline void do_trace_initcall_finish(initcall_t fn, int ret)
 }
 #endif /* !TRACEPOINTS_ENABLED */
 
+/* DEBUG :  watchdog SC2721 35s */
+#define DBG_ADI_PBASE		0x41800000UL
+#define DBG_ADI_SLAVE_OFF	0x8000UL
+#define DBG_ADI_RD_CMD		0x28
+#define DBG_ADI_RD_DATA		0x2c
+#define DBG_ADI_FIFO_STS	0x30
+#define DBG_ADI_RD_BUSY		BIT(31)
+#define DBG_ADI_FIFO_FULL	BIT(11)
+#define DBG_ADI_FIFO_EMPTY	BIT(10)
+#define DBG_SC2721_WDG_BASE	0x40UL
+#define DBG_SC2721_WDG_EN	0xc08UL
+#define DBG_SC2721_WDG_CLK	0xc10UL
+#define DBG_SC2721_RST_STS	0xed8UL
+#define DBG_WDG_LOAD_LOW	0x0
+#define DBG_WDG_LOAD_HIGH	0x4
+#define DBG_WDG_CTRL		0x8
+#define DBG_WDG_LOCK		0x20
+#define DBG_WDG_UNLOCK_KEY	0xe551
+#define DBG_BIT_WDG_EN		BIT(2)
+#define DBG_BIT_WDG_RUN		BIT(1)
+#define DBG_BIT_WDG_NEW		BIT(2)
+#define DBG_BIT_WDG_RST		BIT(3)
+#define DBG_HWRST_RECOVERY	0x20
+#define DBG_HWRST_WATCHDOG	0xf0
+
+static bool dbg_in_level6;
+
+static bool __init dbg_is_normal_mode(void)
+{
+	if (!saved_command_line ||
+	    strstr(saved_command_line, "androidboot.mode=recovery") ||
+	    strstr(saved_command_line, "androidboot.mode=charger") ||
+	    strstr(saved_command_line, "androidboot.mode=cali") ||
+	    strstr(saved_command_line, "androidboot.mode=autotest") ||
+	    strstr(saved_command_line, "boot_mode=recovery") ||
+	    strstr(saved_command_line, "boot_mode=charger"))
+		return false;
+
+	return true;
+}
+
+static int __init dbg_adi_read(void __iomem *base, u32 offset, u32 *val_out)
+{
+	int timeout = 2000;
+	u32 paddr = (u32)(DBG_ADI_PBASE + DBG_ADI_SLAVE_OFF + offset);
+	u32 val, rd_addr;
+
+	writel_relaxed(paddr, base + DBG_ADI_RD_CMD);
+	do {
+		val = readl_relaxed(base + DBG_ADI_RD_DATA);
+		if (!(val & DBG_ADI_RD_BUSY))
+			break;
+		cpu_relax();
+	} while (--timeout);
+
+	if (!timeout)
+		return -EBUSY;
+
+	rd_addr = (val & GENMASK(30, 16)) >> 16;
+	if (rd_addr != ((paddr & GENMASK(16, 0)) >> 2))
+		return -EIO;
+
+	*val_out = val & GENMASK(15, 0);
+	return 0;
+}
+
+static int __init dbg_adi_write(void __iomem *base, u32 offset, u32 val)
+{
+	int timeout = 1000;
+	u32 sts;
+
+	do {
+		sts = readl_relaxed(base + DBG_ADI_FIFO_STS);
+		if (sts & DBG_ADI_FIFO_EMPTY)
+			break;
+		cpu_relax();
+	} while (--timeout);
+	if (!timeout)
+		return -EBUSY;
+
+	timeout = 1000;
+	do {
+		if (!(readl_relaxed(base + DBG_ADI_FIFO_STS) & DBG_ADI_FIFO_FULL)) {
+			writel_relaxed(val, base + DBG_ADI_SLAVE_OFF + offset);
+			return 0;
+		}
+		cpu_relax();
+	} while (--timeout);
+
+	return -EBUSY;
+}
+
+static void __init dbg_adi_arm_wdt_35s(void)
+{
+	void __iomem *base;
+	u32 val = 0;
+	int ret;
+
+	base = ioremap(DBG_ADI_PBASE, 0x10000);
+	if (!base) {
+		pr_emerg("DBG_ADI: ioremap failed\n");
+		return;
+	}
+
+	ret = dbg_adi_read(base, DBG_SC2721_RST_STS, &val);
+	if (ret) {
+		pr_emerg("DBG_ADI: read rst_sts err=%d\n", ret);
+		goto out;
+	}
+	val &= ~DBG_HWRST_WATCHDOG;
+	val |= DBG_HWRST_RECOVERY;
+	dbg_adi_write(base, DBG_SC2721_RST_STS, val);
+
+	dbg_adi_read(base, DBG_SC2721_WDG_EN, &val);
+	dbg_adi_write(base, DBG_SC2721_WDG_EN, val | DBG_BIT_WDG_EN);
+	dbg_adi_read(base, DBG_SC2721_WDG_CLK, &val);
+	dbg_adi_write(base, DBG_SC2721_WDG_CLK, val | DBG_BIT_WDG_EN);
+
+	dbg_adi_write(base, DBG_SC2721_WDG_BASE + DBG_WDG_LOCK, DBG_WDG_UNLOCK_KEY);
+	dbg_adi_read(base, DBG_SC2721_WDG_BASE + DBG_WDG_CTRL, &val);
+	dbg_adi_write(base, DBG_SC2721_WDG_BASE + DBG_WDG_CTRL, val | DBG_BIT_WDG_NEW);
+	/* Tulis HIGH dulu baru LOW: 35 * 32768 = 1146880 = 0x00118000 */
+	dbg_adi_write(base, DBG_SC2721_WDG_BASE + DBG_WDG_LOAD_HIGH, 0x0011);
+	dbg_adi_write(base, DBG_SC2721_WDG_BASE + DBG_WDG_LOAD_LOW, 0x8000);
+	dbg_adi_read(base, DBG_SC2721_WDG_BASE + DBG_WDG_CTRL, &val);
+	dbg_adi_write(base, DBG_SC2721_WDG_BASE + DBG_WDG_CTRL,
+		      val | DBG_BIT_WDG_RUN | DBG_BIT_WDG_RST);
+	dbg_adi_write(base, DBG_SC2721_WDG_BASE + DBG_WDG_LOCK, ~DBG_WDG_UNLOCK_KEY);
+
+	pr_emerg("DBG_ADI: wdt 35s armed, rst_sts=0x20\n");
+out:
+	iounmap(base);
+}
+
 int __init_or_module do_one_initcall(initcall_t fn)
 {
 	int count = preempt_count();
@@ -1224,8 +1358,14 @@ int __init_or_module do_one_initcall(initcall_t fn)
 	if (initcall_blacklisted(fn))
 		return -EPERM;
 
+	if (dbg_in_level6)
+		pr_emerg("DBG_CALL %pS\n", fn);
+
 	do_trace_initcall_start(fn);
 	ret = fn();
+	if (dbg_in_level6)
+		pr_emerg("DBG_RET %pS %d\n", fn, ret);
+
 	do_trace_initcall_finish(fn, ret);
 
 	msgbuf[0] = 0;
@@ -1319,7 +1459,17 @@ static void __init do_initcalls(void)
 		strcpy(command_line, saved_command_line);
 		if (level <= 6)
 			dbg_fb_mark(2 + level, dbg_lvl_colors[level], level == 6);
+		if (level == 6 && dbg_is_normal_mode()) {
+			console_loglevel = 8;
+			panic_timeout = 5;
+			pr_emerg("DBG_L6_START\n");
+			dbg_adi_arm_wdt_35s();
+			dbg_fb_mark(9, 0xffff0000U, false);
+			dbg_in_level6 = true;
+		}
 		do_initcall_level(level, command_line);
+		if (level == 6)
+			dbg_in_level6 = false;
 	}
 
 	kfree(command_line);
