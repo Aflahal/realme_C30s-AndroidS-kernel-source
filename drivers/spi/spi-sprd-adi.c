@@ -18,6 +18,8 @@
 #include <linux/spi/spi_sprd_adi.h>
 #include <linux/sizes.h>
 
+extern void dbg_fb_mark(unsigned int slot, u32 val, bool zebra);
+
 
 /* Registers definitions for ADI controller */
 #define REG_ADI_CTRL0			0x4
@@ -604,6 +606,8 @@ static int sprd_adi_probe(struct platform_device *pdev)
 		return -EINVAL;
 	}
 
+	dbg_fb_mark(3, 0xffffffffU, true); /* Slot 3: first sprd_adi_probe (zebra) */
+
 	pdev->id = of_alias_get_id(np, "spi");
 	num_chipselect = (__force u16)of_get_child_count(np);
 
@@ -675,6 +679,8 @@ static int sprd_adi_probe(struct platform_device *pdev)
 	}
 
 	g_sadi = sadi;
+
+	dbg_fb_mark(4, 0xffffffffU, false); /* Slot 4: finish sprd_adi_probe (white) */
 	return 0;
 
 put_ctlr:
