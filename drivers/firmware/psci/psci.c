@@ -20,6 +20,12 @@
 #include <linux/suspend.h>
 #include <linux/init.h>
 
+#include <linux/init.h>
+#include <linux/io.h>
+#include <linux/string.h>
+#include <asm/early_ioremap.h>
+
+
 #include <uapi/linux/psci.h>
 
 #include <asm/cpuidle.h>
@@ -492,10 +498,23 @@ static int __init psci_probe(void)
 		psci_init_system_reset2();
 	}
 
-	/* DEBUG */
+	/* DEBUG: solid white blok 1 MiB in lcd_base (0xfd580000) */
 	if (!strstr(boot_command_line, "androidboot.mode=recovery")) {
-		pr_emerg("BOOTDBG: reset from psci_probe\n");
-		invoke_psci_fn(PSCI_0_2_FN_SYSTEM_RESET, 0, 0, 0);
+		int chunk, off;
+		u32 __iomem *fb;
+
+		for (chunk = 0; chunk < 16; chunk++) {
+			fb = early_ioremap(0xfd580000ULL + (chunk * 0x10000ULL),
+					   0x10000);
+			if (!fb)
+				break;
+			for (off = 0; off < (0x10000 / 4); off++)
+				writel_relaxed(0xffffffffU, fb + off);
+			early_iounmap(fb, 0x10000);
+		}
+		wmb();
+		for (;;)
+			cpu_relax();
 	}
 
 	return 0;
