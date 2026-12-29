@@ -451,18 +451,16 @@ static bool dbg_is_normal_boot(void)
 	return is_normal;
 }
 
-static void dbg_arm_pmic_wdt_55s(struct sprd_adi *sadi)
+static void dbg_immediate_wdt_test(struct sprd_adi *sadi)
 {
 	u32 val = 0;
 	u32 wdg = sadi->slave_pbase + sadi->data->wdg_base;
 
-	/* Set 0xed8 to HWRST_STATUS_RECOVERY without depend to #if CONFIG_SPRD_WATCHDOG */
 	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->rst_sts, &val);
 	val &= ~HWRST_STATUS_WATCHDOG;
 	val |= HWRST_STATUS_RECOVERY;
 	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->rst_sts, val);
 
-	/* Arm watchdog hardware PMIC for 55 seconds (0x1b8000 @ 32768 Hz) */
 	sprd_adi_read(sadi, sadi->slave_pbase + sadi->data->wdg_en, &val);
 	val |= BIT_WDG_EN;
 	sprd_adi_write(sadi, sadi->slave_pbase + sadi->data->wdg_en, val);
@@ -474,13 +472,16 @@ static void dbg_arm_pmic_wdt_55s(struct sprd_adi *sadi)
 	sprd_adi_read(sadi, wdg + REG_WDG_CTRL, &val);
 	val |= BIT_WDG_NEW;
 	sprd_adi_write(sadi, wdg + REG_WDG_CTRL, val);
-	sprd_adi_write(sadi, wdg + REG_WDG_LOAD_LOW, 0x8000);
-	sprd_adi_write(sadi, wdg + REG_WDG_LOAD_HIGH, 0x001b);
+
+	sprd_adi_write(sadi, wdg + REG_WDG_LOAD_HIGH, 0);
+	sprd_adi_write(sadi, wdg + REG_WDG_LOAD_LOW, WDG_LOAD_VAL & WDG_LOAD_MASK);
 	sprd_adi_read(sadi, wdg + REG_WDG_CTRL, &val);
 	val |= BIT_WDG_RUN | BIT_WDG_RST;
 	sprd_adi_write(sadi, wdg + REG_WDG_CTRL, val);
 	sprd_adi_write(sadi, wdg + REG_WDG_LOCK, ~WDG_UNLOCK_KEY);
+	mdelay(1000);
 }
+
 
 static void dbg_reboot_work_fn(struct work_struct *work)
 {
@@ -746,7 +747,7 @@ static int sprd_adi_probe(struct platform_device *pdev)
 		console_loglevel = 8;
 		panic_timeout = 5;
 		pr_emerg("dbg_normal_boot: active, sw=40s hw_wdt=55s\n");
-		dbg_arm_pmic_wdt_55s(sadi);
+		dbg_immediate_wdt_test(sadi);
 	}
 
 	ctlr->dev.of_node = pdev->dev.of_node;
