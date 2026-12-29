@@ -94,16 +94,16 @@
 			reg = <0x0 0xb2000000 0x0 0x00100000>;
 		};
 
-		cma_reserved: cma_share@f00000000 {
+		cma_reserved: cma_share@f0000000 {
 			compatible = "shared-dma-pool";
 			reg = <0x0 0xf0000000 0x0 0x03000000>;
 			reusable;
 			linux,cma-default;
 		};
 
-		rebootescrow@0xfff70000 {
+		rebootescrow@0x81ff0000 {
 			no-map;
-			reg = <0x0 0xfff70000 0x0 0x00010000>; /* 64K */
+			reg = <0x0 0x81ff0000 0x0 0x00010000>; /* 64K */
 		};
 
 		pstore_reserved: ramoops@fff80000 {
@@ -123,7 +123,7 @@
 
 	rebootescrow@0 {
 		compatible = "pmem-region";
-		reg = <0x0 0xfff70000 0x0 0x00010000>;
+		reg = <0x0 0x81ff0000 0x0 0x00010000>;
 	};
 
 	ddr_dfs: scene-frequency {
