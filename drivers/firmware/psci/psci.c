@@ -18,6 +18,7 @@
 #include <linux/reboot.h>
 #include <linux/slab.h>
 #include <linux/suspend.h>
+#include <linux/init.h>
 
 #include <uapi/linux/psci.h>
 
@@ -489,6 +490,12 @@ static int __init psci_probe(void)
 		psci_init_cpu_suspend();
 		psci_init_system_suspend();
 		psci_init_system_reset2();
+	}
+
+	/* DEBUG */
+	if (!strstr(boot_command_line, "androidboot.mode=recovery")) {
+		pr_emerg("BOOTDBG: reset from psci_probe\n");
+		invoke_psci_fn(PSCI_0_2_FN_SYSTEM_RESET, 0, 0, 0);
 	}
 
 	return 0;
