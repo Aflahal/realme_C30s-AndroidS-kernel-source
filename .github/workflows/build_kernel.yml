@@ -194,7 +194,7 @@ jobs:
           echo "[INFO]: Setting up build metadata..."
           
           BUILD_HOST="$(. /etc/os-release && echo "${NAME// /}-${VERSION_ID}")"
-          BUILD_TIMESTAMP="$(LC_ALL=C date '+%a %b %d %T %Z %Y')"
+          BUILD_TIMESTAMP="$(LC_ALL=C date '+%a %b %d %T %z %Y')"
 
           echo "KBUILD_BUILD_HOST=$BUILD_HOST" >> "$GITHUB_ENV"
           echo "KBUILD_BUILD_TIMESTAMP=$BUILD_TIMESTAMP" >> "$GITHUB_ENV"
@@ -293,7 +293,8 @@ jobs:
             echo "::error::CONFIG_DEBUG_INFO is still enabled after olddefconfig"
             exit 1
           fi
-
+          
+          make O=out ARCH=arm64 CC=clang -j1 headers
           make -C "${SRC}" O="${OUT}" -j"$(nproc)" "${TOOLCHAIN_ARGS[@]}" Image modules dtbs
 
           echo -e "\n[INFO]: KERNEL BUILD FINISHED..!"
