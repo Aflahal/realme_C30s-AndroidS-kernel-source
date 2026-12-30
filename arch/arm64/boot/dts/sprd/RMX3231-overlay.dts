@@ -324,6 +324,7 @@
 		csi = <&csi0>;
 		reset-gpios = <&ap_gpio 44 0>;
 		power-down-gpios = <&ap_gpio 46 0>;
+		power-domains = <&mm_domain>;
 	};
 };
 
@@ -351,6 +352,7 @@
 		csi = <&csi0>;
 		reset-gpios = <&ap_gpio 45 0>;
 		power-down-gpios = <&ap_gpio 40 0>;
+		power-domains = <&mm_domain>;
 	};
 };
 
