@@ -257,8 +257,24 @@ jobs:
             -d DEBUG_INFO_REDUCED \
             -d DEBUG_INFO_SPLIT
 
-          make -C "${SRC}" O="${OUT}" "${TOOLCHAIN_ARGS[@]}" olddefconfig
+          echo "[INFO]: UBSAN config before change:"
+          grep '^CONFIG_UBSAN' "${OUT}/.config" || echo "--> UBSAN is not enabled"
 
+          # Disable UBSAN traps that turn bounds checks into kernel panics
+          scripts/config --file "${OUT}/.config" \
+            -d UBSAN_TRAP \
+            -d UBSAN_BOUNDS \
+            -d UBSAN_LOCAL_BOUNDS \
+            -d UBSAN
+          make -C "${SRC}" O="${OUT}" "${TOOLCHAIN_ARGS[@]}" olddefconfig
+          
+          # Fail early if Kconfig turned UBSAN back on
+          if grep -qE '^CONFIG_UBSAN(_TRAP)?=y' "${OUT}/.config"; then
+            echo "::error::UBSAN is still enabled after olddefconfig"
+            exit 1
+          fi
+          echo "--> UBSAN disabled"
+          
           # Verify the final .config. A symbol that is not defined in any Kconfig file is silently dropped by olddefconfig.
           if grep -q '^CONFIG_SECURITY_PERMISSIVE_SELINUX=y' "${OUT}/.config"; then
             ACTUAL=true
