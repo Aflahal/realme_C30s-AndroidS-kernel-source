@@ -125,6 +125,9 @@ jobs:
         with:
           submodules: true
 
+      - name: Patch audio drivers for modular sound cards
+        run: python3 fix_audio_modules.py
+
       - name: Create build directories
         run: |
           mkdir -p "${{ github.workspace }}/out" "${{ github.workspace }}/build" "${{ github.workspace }}/toolchains" "${{ github.workspace }}/modules_out"
