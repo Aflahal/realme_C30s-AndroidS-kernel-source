@@ -911,6 +911,8 @@ jobs:
             kernel/fs/incfs/incrementalfs.ko
             kernel/kernel/kheaders.ko
             kernel/kernel/trace/*.ko
+            kernel/drivers/unisoc_platform/audio/sprd/snd-soc-sprd-card.ko
+            kernel/drivers/unisoc_platform/audio/sprd/snd-soc-sprd-i2s-card.ko
         run: |
           set -euo pipefail
           # A glob that matches nothing expands to an empty list instead of itself
