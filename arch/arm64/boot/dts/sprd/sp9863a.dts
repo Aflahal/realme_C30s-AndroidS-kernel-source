@@ -35,7 +35,7 @@
 
 	chosen: chosen {
 		stdout-path = "serial0:115200n8";
-		bootargs = "earlycon console=ttySPRD0,115200n8 loop.max_part=7 loglevel=1 init=/init root=/dev/ram0 rw printk.devkmsg=on androidboot.boot_devices=soc/soc:ap-ahb/20600000.sdio dummy_hcd.num=0 swiotlb=1 initcall_blacklist=sysdump_sysctl_init,sprd_dump_msg_init,vbc_rxpx_codec_sc27xx_init,sprd_asoc_i2s_init,sprd_wcn_init";
+		bootargs = "earlycon console=ttySPRD0,115200n8 loop.max_part=7 loglevel=1 init=/init root=/dev/ram0 rw printk.devkmsg=on androidboot.boot_devices=soc/soc:ap-ahb/20600000.sdio dummy_hcd.num=0 swiotlb=1 initcall_blacklist=sysdump_sysctl_init,sprd_dump_msg_init,sprd_wcn_init";
 	};
 
 	extcon_gpio: extcon-gpio {
