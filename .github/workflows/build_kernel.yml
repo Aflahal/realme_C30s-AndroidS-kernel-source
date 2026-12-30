@@ -913,6 +913,10 @@ jobs:
             kernel/kernel/trace/*.ko
             kernel/drivers/unisoc_platform/audio/sprd/snd-soc-sprd-card.ko
             kernel/drivers/unisoc_platform/audio/sprd/snd-soc-sprd-i2s-card.ko
+            kernel/drivers/unisoc_platform/sprdwcn/wcn_bsp.ko
+            kernel/drivers/unisoc_platform/sprd_gnss/gnss_common_ctl/gnss_common_ctl_all.ko
+            kernel/drivers/unisoc_platform/sprd_gnss/gnss_pmnotify_ctl/gnss_pmnotify_ctl.ko
+            kernel/drivers/unisoc_platform/wlan/sc2332/sc2332_sipc_wlan.ko
         run: |
           set -euo pipefail
           # A glob that matches nothing expands to an empty list instead of itself
