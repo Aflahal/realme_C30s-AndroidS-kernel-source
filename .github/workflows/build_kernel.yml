@@ -260,20 +260,19 @@ jobs:
           echo "[INFO]: UBSAN config before change:"
           grep '^CONFIG_UBSAN' "${OUT}/.config" || echo "--> UBSAN is not enabled"
 
-          # Disable UBSAN traps that turn bounds checks into kernel panics
+          # Keep bounds checking but only report, do not panic
           scripts/config --file "${OUT}/.config" \
-            -d UBSAN_TRAP \
-            -d UBSAN_BOUNDS \
-            -d UBSAN_LOCAL_BOUNDS \
-            -d UBSAN
+            -e UBSAN \
+            -e UBSAN_BOUNDS \
+            -d UBSAN_TRAP
           make -C "${SRC}" O="${OUT}" "${TOOLCHAIN_ARGS[@]}" olddefconfig
           
-          # Fail early if Kconfig turned UBSAN back on
-          if grep -qE '^CONFIG_UBSAN(_TRAP)?=y' "${OUT}/.config"; then
-            echo "::error::UBSAN is still enabled after olddefconfig"
+          # Only the trap mode must be off
+          if grep -q '^CONFIG_UBSAN_TRAP=y' "${OUT}/.config"; then
+            echo "::error::UBSAN_TRAP is still enabled after olddefconfig"
             exit 1
           fi
-          echo "--> UBSAN disabled"
+          echo "--> UBSAN_TRAP disabled, bounds checks will only warn"
           
           # Verify the final .config. A symbol that is not defined in any Kconfig file is silently dropped by olddefconfig.
           if grep -q '^CONFIG_SECURITY_PERMISSIVE_SELINUX=y' "${OUT}/.config"; then
