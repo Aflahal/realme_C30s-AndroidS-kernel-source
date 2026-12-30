@@ -1256,6 +1256,7 @@ static bool __init dbg_is_normal_mode(void)
 	return true;
 }
 
+#if 0
 static int __init dbg_adi_read(void __iomem *base, u32 offset, u32 *val_out)
 {
 	int timeout = 2000;
@@ -1348,6 +1349,7 @@ static void __init dbg_adi_arm_wdt_35s(void)
 out:
 	iounmap(base);
 }
+#endif
 
 int __init_or_module do_one_initcall(initcall_t fn)
 {
@@ -1463,7 +1465,8 @@ static void __init do_initcalls(void)
 			console_loglevel = 8;
 			panic_timeout = 5;
 			pr_emerg("DBG_L6_START\n");
-			dbg_adi_arm_wdt_35s();
+			/* dbg_adi_arm_wdt_35s(); */
+			pr_emerg("DBG_ADI: wdt disabled\n");
 			dbg_fb_mark(9, 0xffff0000U, false);
 			dbg_in_level6 = true;
 		}
