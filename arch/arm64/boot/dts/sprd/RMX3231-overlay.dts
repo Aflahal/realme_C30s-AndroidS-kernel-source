@@ -360,7 +360,7 @@
 		csi = <&csi0>;
 		reset-gpios = <&ap_gpio 45 0>;
 		power-down-gpios = <&ap_gpio 40 0>;
-		/*power-domains = <&mm_domain>;*/
+		power-domains = <&mm_domain>;
 	};
 };
 
