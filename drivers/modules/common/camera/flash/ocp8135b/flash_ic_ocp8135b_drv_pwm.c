@@ -47,16 +47,48 @@
 
 #define FLASH_DRIVER_NAME "flash_ocp8135b"
 #define FLASH_GPIO_ENF_NAME "flash-en-gpios"
+#define FLASH_GPIO_ENM_NAME "flash-enm-gpios"
+#define BOARDID_GPIO_MAX 3
 
-#define CAMERA_TORCH_LIGHT_DUTY 86
+#define CAMERA_TORCH_LIGHT_DUTY 75
 #define FLASH_MAX_LEVEL 16
 
+enum {
+    GPIO_BOARDID1,
+    GPIO_BOARDID2,
+    GPIO_BOARDID3,
+};
+static const char *const boardId_gpio_names[BOARDID_GPIO_MAX] = {
+    "board_id1",
+    "board_id2",
+    "board_id3",
+};
+
 struct flash_driver_data {
-    int gpio_139_ENF;
+    int gpio_63_ENF;
+    int gpio_62_ENM;
+    struct pinctrl *pin_gpio_62;
+    struct pinctrl_state *pinctrl_state_gpio;
+    struct pinctrl_state *pinctrl_state_pwm;
     int torch_led_index;
     struct pwm_device *pwm_chip;
+    int is_old_board;
     struct wakeup_source *pd_wake_lock;
 };
+
+static int sprd_pin62_pwm_selected(void *drvd, bool is_pwm_selected)
+{
+    struct flash_driver_data *drv_data = (struct flash_driver_data *)drvd;
+    int ret;
+
+    if (is_pwm_selected) {
+        ret =  pinctrl_select_state(drv_data->pin_gpio_62, drv_data->pinctrl_state_pwm);
+    } else {
+        ret =  pinctrl_select_state(drv_data->pin_gpio_62, drv_data->pinctrl_state_gpio);
+    }
+    pr_info("is_pwm_selected:%d ret:%d\n", is_pwm_selected, ret);
+    return ret;
+}
 
 void pwm_set_ocp8135b_config( struct pwm_device *pwm, int duty_cycle)
 {
@@ -89,7 +121,7 @@ static int sprd_flash_ocp8135b_deinit(void *drvd)
         return -EFAULT;
 
     pr_info("E\n");
-    gpio_id = drv_data->gpio_139_ENF;
+    gpio_id = drv_data->gpio_63_ENF;
     if (gpio_is_valid(gpio_id)) {
         ret = gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
         if (ret)
@@ -118,17 +150,29 @@ static int sprd_flash_ocp8135b_open_torch(void *drvd, uint8_t idx)
     idx |= SPRD_FLASH_LED0;
     pr_info("E\n");
     if (SPRD_FLASH_LED0 & idx) {
-        gpio_id = drv_data->gpio_139_ENF;
-        if (gpio_is_valid(gpio_id)){
-            gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+        gpio_id = drv_data->gpio_63_ENF;
+        if(drv_data->is_old_board){
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
+            if (gpio_is_valid(gpio_id)){
+                gpio_direction_output(gpio_id, SPRD_FLASH_ON);
+                udelay(5 * 1000);
+            }
+        }else{
+            if (gpio_is_valid(gpio_id)){
+                gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+            }
+            if (gpio_is_valid(drv_data->gpio_62_ENM)){
+                gpio_direction_output(drv_data->gpio_62_ENM, SPRD_FLASH_ON);
+                udelay(5 * 1000);
+                gpio_direction_output(drv_data->gpio_62_ENM, SPRD_FLASH_OFF);
+            }
+            sprd_pin62_pwm_selected(drv_data, true);
+            #ifdef CAMERA_TORCH_LIGHT_DUTY
+                pwm_set_ocp8135b_config(drv_data->pwm_chip, CAMERA_TORCH_LIGHT_DUTY);
+            #else
+                pwm_set_ocp8135b_config(drv_data->pwm_chip, drv_data->torch_led_index);
+            #endif
         }
-        pwm_set_ocp8135b_config(drv_data->pwm_chip, 100);
-        udelay(5 * 1000);
-        #ifdef CAMERA_TORCH_LIGHT_DUTY
-            pwm_set_ocp8135b_config(drv_data->pwm_chip, CAMERA_TORCH_LIGHT_DUTY);
-        #else
-            pwm_set_ocp8135b_config(drv_data->pwm_chip, drv_data->torch_led_index);
-        #endif
     }
     __pm_stay_awake(drv_data->pd_wake_lock);
     pr_info("X\n");
@@ -150,11 +194,15 @@ static int sprd_flash_ocp8135b_close_torch(void *drvd, uint8_t idx)
     pr_info("E");
     idx |= SPRD_FLASH_LED0;
     if (SPRD_FLASH_LED0 & idx) {
-        gpio_id = drv_data->gpio_139_ENF;
+        gpio_id = drv_data->gpio_63_ENF;
         if (gpio_is_valid(gpio_id)) {
             gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
         }
         pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
+        sprd_pin62_pwm_selected(drv_data, false);
+        if (gpio_is_valid(drv_data->gpio_62_ENM)){
+            gpio_direction_output(drv_data->gpio_62_ENM, SPRD_FLASH_OFF);
+        }
         udelay(5 * 1000);
      }
     __pm_relax(drv_data->pd_wake_lock);
@@ -177,13 +225,25 @@ static int sprd_flash_ocp8135b_open_preflash(void *drvd, uint8_t idx)
     idx |= SPRD_FLASH_LED0;
     pr_info("E\n");
     if (SPRD_FLASH_LED0 & idx) {
-        gpio_id = drv_data->gpio_139_ENF;
-        if (gpio_is_valid(gpio_id)){
-            gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+        gpio_id = drv_data->gpio_63_ENF;
+        if(drv_data->is_old_board){
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
+            if (gpio_is_valid(gpio_id)){
+                gpio_direction_output(gpio_id, SPRD_FLASH_ON);
+                udelay(5 * 1000);
+            }
+        }else{
+            if (gpio_is_valid(gpio_id)){
+                gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+            }
+            if (gpio_is_valid(drv_data->gpio_62_ENM)){
+                gpio_direction_output(drv_data->gpio_62_ENM, SPRD_FLASH_ON);
+                udelay(5 * 1000);
+                gpio_direction_output(drv_data->gpio_62_ENM, SPRD_FLASH_OFF);
+            }
+            sprd_pin62_pwm_selected(drv_data, true);
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, drv_data->torch_led_index);
         }
-        pwm_set_ocp8135b_config(drv_data->pwm_chip, 100);
-        udelay(5 * 1000);
-        pwm_set_ocp8135b_config(drv_data->pwm_chip, drv_data->torch_led_index);
     }
     pr_info("X\n");
     return ret;
@@ -204,15 +264,25 @@ static int sprd_flash_ocp8135b_open_highlight(void *drvd, uint8_t idx)
     pr_info("E");
     idx |= SPRD_FLASH_LED0;
     if (SPRD_FLASH_LED0 & idx) {
-        gpio_id = drv_data->gpio_139_ENF;
-        if (gpio_is_valid(gpio_id)) {
-            gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
-        }
-        pwm_set_ocp8135b_config(drv_data->pwm_chip, drv_data->torch_led_index);
-        udelay(1000);//<2.5ms
+        gpio_id = drv_data->gpio_63_ENF;
+        if(drv_data->is_old_board){
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
+            if (gpio_is_valid(gpio_id)) {
+                gpio_direction_output(gpio_id, SPRD_FLASH_ON);
+            }
+            udelay(1000);
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, 100);
+        }else{
+            if (gpio_is_valid(gpio_id)) {
+                gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+            }
+            sprd_pin62_pwm_selected(drv_data, true);
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, drv_data->torch_led_index);
+            udelay(1000);//<2.5ms
 
-        if (gpio_is_valid(gpio_id)) {
-            gpio_direction_output(gpio_id, SPRD_FLASH_ON);
+            if (gpio_is_valid(gpio_id)) {
+                gpio_direction_output(gpio_id, SPRD_FLASH_ON);
+            }
         }
     }
     pr_info("X");
@@ -234,11 +304,15 @@ static int sprd_flash_ocp8135b_close_preflash(void *drvd, uint8_t idx)
     pr_info("E");
     idx |= SPRD_FLASH_LED0;
     if (SPRD_FLASH_LED0 & idx) {
-        gpio_id = drv_data->gpio_139_ENF;
+        gpio_id = drv_data->gpio_63_ENF;
         if (gpio_is_valid(gpio_id)) {
             gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
         }
         pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
+        sprd_pin62_pwm_selected(drv_data, false);
+        if (gpio_is_valid(drv_data->gpio_62_ENM)){
+            gpio_direction_output(drv_data->gpio_62_ENM, SPRD_FLASH_OFF);
+        }
         udelay(5 * 1000);
      }
     pr_info("X");
@@ -265,13 +339,22 @@ static int sprd_flash_ocp8135b_close_highlight(void *drvd, uint8_t idx)
     pr_info("E");
     idx |= SPRD_FLASH_LED0;
     if (SPRD_FLASH_LED0 & idx) {
-        gpio_id = drv_data->gpio_139_ENF;
-        if (gpio_is_valid(gpio_id)) {
-            pr_info("SPRD_FLASH_OFF");
-            gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+        gpio_id = drv_data->gpio_63_ENF;
+        if(drv_data->is_old_board){
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
+            udelay(100);
+            if (gpio_is_valid(gpio_id)) {
+                gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+            }
+        }else {
+            if (gpio_is_valid(gpio_id)) {
+                pr_info("SPRD_FLASH_OFF");
+                gpio_direction_output(gpio_id, SPRD_FLASH_OFF);
+            }
+            udelay(100);
+            pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
+            sprd_pin62_pwm_selected(drv_data, false);
         }
-        udelay(100);
-        pwm_set_ocp8135b_config(drv_data->pwm_chip, 0);
         udelay(5 * 1000);
     }
     pr_info("X");
@@ -280,17 +363,18 @@ static int sprd_flash_ocp8135b_close_highlight(void *drvd, uint8_t idx)
 
 static int sprd_flash_ocp8135b_cfg_value_torch(void *drvd, uint8_t idx,
     struct sprd_flash_element *element) {
-    /*struct flash_driver_data *drv_data = (struct flash_driver_data *)drvd;
+    struct flash_driver_data *drv_data = (struct flash_driver_data *)drvd;
     int level = 0;
+    pr_info("idx:%d is_old_board:%d\n", idx, drv_data->is_old_board);
     idx |= SPRD_FLASH_LED0;
     if (SPRD_FLASH_LED0 & idx){
         level = element->index + 1;
         if (level>= FLASH_MAX_LEVEL){
             level = FLASH_MAX_LEVEL;
         }
-        drv_data->torch_led_index = (int) (90 * level/FLASH_MAX_LEVEL);
+        drv_data->torch_led_index = (int) (100 * level/FLASH_MAX_LEVEL);
         pr_info("level:%d,torch_led_index:%d", level, drv_data->torch_led_index);
-    }*/
+    }
     return 0;
 }
 
@@ -298,10 +382,11 @@ static int sprd_flash_ocp8135b_cfg_value_preflash(void *drvd, uint8_t idx,
                     struct sprd_flash_element *element) {
     struct flash_driver_data *drv_data = (struct flash_driver_data *)drvd;
     int level = 0;
+    pr_info("idx:%d is_old_board:%d\n", idx, drv_data->is_old_board);
     idx |= SPRD_FLASH_LED0;
     if (SPRD_FLASH_LED0 & idx){
         drv_data->torch_led_index = 100;
-        pr_info("level:%d,duty:%d", level, drv_data->torch_led_index);
+        pr_info("level:%d,torch_led_index:%d", level, drv_data->torch_led_index);
     }
     return 0;
 }
@@ -310,14 +395,15 @@ static int sprd_flash_ocp8135b_cfg_value_highlight(void *drvd, uint8_t idx,
                                struct sprd_flash_element *element) {
     struct flash_driver_data *drv_data = (struct flash_driver_data *)drvd;
     int level = 0;
+    pr_info("idx:%d is_old_board:%d\n", idx, drv_data->is_old_board);
     idx |= SPRD_FLASH_LED0;
     if (SPRD_FLASH_LED0 & idx){
         level = element->index + 1;
         if (level >= FLASH_MAX_LEVEL){
             level = FLASH_MAX_LEVEL;
         }
-        drv_data->torch_led_index = (int) (85 * level/FLASH_MAX_LEVEL);
-        pr_info("level:%d, duty:%d", level, drv_data->torch_led_index);
+        drv_data->torch_led_index = (int) (100 * level/FLASH_MAX_LEVEL);
+        pr_info("level:%d,torch_led_index:%d", level, drv_data->torch_led_index);
     }
 
     return 0;
@@ -343,6 +429,9 @@ static const struct of_device_id ocp8135b_flash_of_match_table[] = {
 static int sprd_flash_ocp8135b_probe(struct platform_device *pdev)
 {
     int ret = 0;
+    int boardid_gpio = 0;
+    int is_old_board[BOARDID_GPIO_MAX] = {0};
+    int j;
     u32 gpio_node = 0;
     struct flash_driver_data *drv_data = NULL;
 
@@ -373,28 +462,71 @@ static int sprd_flash_ocp8135b_probe(struct platform_device *pdev)
         goto exit;
     }
 
-    drv_data->gpio_139_ENF = of_get_named_gpio(pdev->dev.of_node, FLASH_GPIO_ENF_NAME, 0);
-    if (gpio_is_valid(drv_data->gpio_139_ENF)) {
+    for (j = 0; j < BOARDID_GPIO_MAX; j++) {
+        boardid_gpio = of_get_named_gpio(pdev->dev.of_node,
+                                boardId_gpio_names[j], 0);
+        if (gpio_is_valid(boardid_gpio)) {
+            ret = devm_gpio_request(&pdev->dev,
+                                    boardid_gpio, boardId_gpio_names[j]);
+            if (ret) {
+                pr_err("board_Id%d gpio err\n",j);
+            }else{
+                is_old_board[j] = gpio_get_value(boardid_gpio);
+                pr_info("board_Id%d is_old_board[%d]:%d\n", j, j, is_old_board[j]);
+            }
+        }
+    }
+
+    if(is_old_board[2]){
+        drv_data->is_old_board  = 0;
+    }else{
+        drv_data->is_old_board  = 1;
+    }
+    pr_info("boardId is_old_board:%d\n",drv_data->is_old_board);
+
+    drv_data->gpio_63_ENF = of_get_named_gpio(pdev->dev.of_node, FLASH_GPIO_ENF_NAME, 0);
+    if (gpio_is_valid(drv_data->gpio_63_ENF)) {
         ret = devm_gpio_request(&pdev->dev,
-                    drv_data->gpio_139_ENF, FLASH_GPIO_ENF_NAME);
-        pr_err("gpio init gpio %d\n",drv_data->gpio_139_ENF);
+                    drv_data->gpio_63_ENF, FLASH_GPIO_ENF_NAME);
+        pr_err("gpio init gpio %d\n",drv_data->gpio_63_ENF);
         if (ret) {
             pr_err("flash gpio err\n");
             goto exit;
         }
      }
 
-    ret = gpio_direction_output(drv_data->gpio_139_ENF, SPRD_FLASH_OFF);
+    ret = gpio_direction_output(drv_data->gpio_63_ENF, SPRD_FLASH_OFF);
     if (ret) {
         pr_err("flash gpio output err\n");
         goto exit;
     }
 
+    drv_data->gpio_62_ENM = of_get_named_gpio(pdev->dev.of_node, FLASH_GPIO_ENM_NAME, 0);
+    if (gpio_is_valid(drv_data->gpio_62_ENM)) {
+        ret = devm_gpio_request(&pdev->dev,
+                    drv_data->gpio_62_ENM, FLASH_GPIO_ENM_NAME);
+        pr_err("gpio init gpio %d\n",drv_data->gpio_62_ENM);
+        if (ret) {
+            pr_err("flash gpio err\n");
+            goto exit;
+        }
+    }
+
+    ret = gpio_direction_output(drv_data->gpio_62_ENM, SPRD_FLASH_OFF);
+    if (ret) {
+        pr_err("flash gpio output err\n");
+        goto exit;
+    }
+
+    drv_data->pin_gpio_62 = devm_pinctrl_get(&pdev->dev);
+    drv_data->pinctrl_state_gpio = pinctrl_lookup_state(drv_data->pin_gpio_62, "gpio_62");
+    drv_data->pinctrl_state_pwm = pinctrl_lookup_state(drv_data->pin_gpio_62, "gpio_pwm");
+
     ret = sprd_flash_register(&flash_gpio_ops, drv_data, SPRD_FLASH_REAR);
     if (ret)
           goto exit;
 
-	drv_data->pd_wake_lock = wakeup_source_create("flash_pwm");
+    drv_data->pd_wake_lock = wakeup_source_create("flash_pwm");
     wakeup_source_add(drv_data->pd_wake_lock);
 exit:
     pr_err("x\n");
