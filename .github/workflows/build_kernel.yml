@@ -919,6 +919,7 @@ jobs:
             kernel/drivers/unisoc_platform/sprd_gnss/gnss_pmnotify_ctl/gnss_pmnotify_ctl.ko
             kernel/drivers/unisoc_platform/wlan/sc2332/sc2332_sipc_wlan.ko
             kernel/drivers/unisoc_platform/wlan/common/sprd_wlan.ko
+            kernel/drivers/devfreq/sprd/sprd_ddr_dvfs.ko
             
         run: |
           set -euo pipefail
