@@ -917,8 +917,12 @@ jobs:
             collected=$((collected + 1))
           done < <(find "$SRC" -path "$SRC/extra" -prune -o -type f -name '*.ko' -print0)
 
-          echo "--> Collected ${collected} in-tree module(s) into $DEST:"
+          # Copy module metadata files (modules.dep, modules.alias, modules.softdep, etc.)
+          find "$SRC" -maxdepth 1 -type f -name 'modules.*' -exec cp -f {} "$DEST/" \;
+
+          echo "--> Collected ${collected} in-tree module(s) and metadata into $DEST:"
           ls -lh "$DEST"
+
 
       - name: Publish to GitHub Release
         env:
