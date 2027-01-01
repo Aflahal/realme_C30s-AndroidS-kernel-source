@@ -95,7 +95,8 @@ void pwm_set_ocp8135b_config( struct pwm_device *pwm, int duty_cycle)
     unsigned int duty_ns, period_ns;
     struct pwm_state state;
 
-    pwm_get_state(pwm, &state);
+    /* Use the period from DT, the hardware readback is not the period we want */
+    pwm_init_state(pwm, &state);
     period_ns = state.period;
     duty_ns = duty_cycle * period_ns / 100;
     state.duty_cycle = duty_ns;
