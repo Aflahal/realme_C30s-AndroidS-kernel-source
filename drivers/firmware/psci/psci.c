@@ -18,13 +18,6 @@
 #include <linux/reboot.h>
 #include <linux/slab.h>
 #include <linux/suspend.h>
-#include <linux/init.h>
-
-#include <linux/init.h>
-#include <linux/io.h>
-#include <linux/string.h>
-#include <asm/cacheflush.h>
-#include <asm/early_ioremap.h>
 
 #include <uapi/linux/psci.h>
 
@@ -471,26 +464,6 @@ static void __init psci_0_2_set_functions(void)
 	pm_power_off = psci_sys_poweroff;
 }
 
-/* DEBUG : draw strip checkpoint 64 KB in slot 0..4 */
-void dbg_fb_mark(unsigned int slot, u32 val, bool zebra)
-{
-	u64 addr = 0xfd580000ULL + ((u64)slot * 0x20000ULL);
-	u32 *fb;
-	unsigned int i;
-
-	if (!saved_command_line ||strstr(saved_command_line, "androidboot.mode=recovery"))
-		return;
-
-	fb = memremap(addr, 0x10000, MEMREMAP_WB);
-	if (!fb)
-		return;
-	for (i = 0; i < (0x10000 / 4); i++)
-		fb[i] = (zebra && (i & 16)) ? 0x00000000U : val;
-	__flush_dcache_area(fb, 0x10000);
-	memunmap(fb);
-}
-
-
 /*
  * Probe function for PSCI firmware versions >= 0.2
  */
@@ -516,24 +489,6 @@ static int __init psci_probe(void)
 		psci_init_cpu_suspend();
 		psci_init_system_suspend();
 		psci_init_system_reset2();
-	}
-
-	/* DEBUG : Slot 0 white, slot 1-4 black, then continue boot */
-	if (!strstr(boot_command_line, "androidboot.mode=recovery")) {
-		int chunk, off;
-		u32 __iomem *fb;
-
-		for (chunk = 0; chunk < 19; chunk++) {
-			fb = early_ioremap(0xfd580000ULL + (chunk * 0x10000ULL),
-					   0x10000);
-			if (!fb)
-				break;
-			for (off = 0; off < (0x10000 / 4); off++)
-				writel_relaxed((chunk == 0) ? 0xffffffffU : 0x00000000U,
-					       fb + off);
-			early_iounmap(fb, 0x10000);
-		}
-		wmb();
 	}
 
 	return 0;
