@@ -1549,6 +1549,7 @@ static int update_cpumask(struct cpuset *cs, struct cpuset *trialcs,
 	}
 
 	spin_lock_irq(&callback_lock);
+	cpumask_copy(cs->cpus_allowed, trialcs->cpus_allowed);
 	cpumask_copy(cs->cpus_requested, trialcs->cpus_requested);
 
 	/*
