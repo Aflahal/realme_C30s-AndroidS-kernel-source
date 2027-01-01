@@ -110,7 +110,7 @@ jobs:
             sprd_cpp:drivers/modules/common/camera/cpp:NONE
             pvrsrvkm:drivers/modules/kernel5.4/gpu/rogue/driver/build/linux/sharkl3_android:NONE
             chipone-tddi:drivers/modules/kernel5.4/input/touchscreen/chipone_tddi_k630:NONE
-            #focaltech_ft8756_spi_ts:drivers/modules/kernel5.4/input/touchscreen/focaltech_ft8756_spi:NONE
+            focaltech_ft8756_spi_ts:drivers/modules/kernel5.4/input/touchscreen/focaltech_ft8756_spi:NONE
             sprd_fm:drivers/modules/kernel5.4/wcn/fm/driver:NONE
             sprdbt_tty:drivers/modules/kernel5.4/wcn/bluetooth/driver:NONE
             microarray_fp:drivers/modules/kernel5.4/input/fingerprint/microarray:NONE
@@ -124,9 +124,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: true
-
-      - name: Patch audio drivers for modular sound cards
-        run: python3 fix_audio_modules.py
 
       - name: Create build directories
         run: |
@@ -194,7 +191,7 @@ jobs:
           echo "[INFO]: Setting up build metadata..."
           
           BUILD_HOST="$(. /etc/os-release && echo "${NAME// /}-${VERSION_ID}")"
-          BUILD_TIMESTAMP="$(LC_ALL=C date '+%a %b %d %T %z %Y')"
+          BUILD_TIMESTAMP="$(LC_ALL=C date '+%a %b %d %T %Z %Y')"
 
           echo "KBUILD_BUILD_HOST=$BUILD_HOST" >> "$GITHUB_ENV"
           echo "KBUILD_BUILD_TIMESTAMP=$BUILD_TIMESTAMP" >> "$GITHUB_ENV"
@@ -293,10 +290,10 @@ jobs:
             echo "::error::CONFIG_DEBUG_INFO is still enabled after olddefconfig"
             exit 1
           fi
-          
+
           make O=out ARCH=arm64 CC=clang -j1 headers
           make -C "${SRC}" O="${OUT}" -j"$(nproc)" "${TOOLCHAIN_ARGS[@]}" Image modules dtbs
-
+          
           echo -e "\n[INFO]: KERNEL BUILD FINISHED..!"
           ccache -s
 
@@ -880,10 +877,7 @@ jobs:
 
           echo "[INFO]: Replacing contents with the new modules..."
           sudo find "$MNT" -mindepth 1 -delete
-
-          # Out-of-tree (extra/) and in-tree (kernel/) modules, flat layout
-          KO_ROOT="$W/modules_out/lib/modules/$KERNEL_VERSION"
-          sudo find "$KO_ROOT/extra" "$KO_ROOT/kernel" -name '*.ko' -exec cp -t "$MNT" {} +
+          sudo cp "$MODULES_DIR"/* "$MNT"/
           sudo find "$MNT" -maxdepth 1 -type f -exec chmod 644 {} +
 
           if [ -n "$LABEL_HEX" ]; then
@@ -905,6 +899,26 @@ jobs:
           sudo e2fsck -fn "$W/build/socko.img" || echo "::warning::e2fsck reported issues with socko.img"
           python3 "$TOOLS/avb/avbtool.py" info_image --image "$W/build/socko.img" || echo "::warning::No AVB footer found in socko.img"
           ls -l "$W/build/socko.img"
+
+      - name: Collect all in-tree modules (flat)
+        run: |
+          set -euo pipefail
+
+          # Use the real kernel release (e.g. 5.4.147), never a hardcoded one
+          KERNEL_VERSION=$(awk '{print $3}' "$GITHUB_WORKSPACE/out/include/generated/utsrelease.h" | tr -d '"')
+          SRC="$GITHUB_WORKSPACE/modules_out/lib/modules/$KERNEL_VERSION"
+          DEST="$GITHUB_WORKSPACE/build/modules"
+          mkdir -p "$DEST"
+
+          # Find all in-tree .ko files (exclude out-of-tree 'extra' dir) and copy them flat into $DEST
+          collected=0
+          while IFS= read -r -d '' ko; do
+            cp -f "$ko" "$DEST/"
+            collected=$((collected + 1))
+          done < <(find "$SRC" -path "$SRC/extra" -prune -o -type f -name '*.ko' -print0)
+
+          echo "--> Collected ${collected} in-tree module(s) into $DEST:"
+          ls -lh "$DEST"
 
       - name: Publish to GitHub Release
         env:
@@ -929,13 +943,18 @@ jobs:
           (cd dtb && zip -r9 ../dtb.zip .)
           FILES+=(dtb.zip)
 
-          # Full module tree, for manual testing
-          FILES+=("modules-${GITHUB_RUN_ID}.zip")
+          # zip fails on an empty directory, so only publish the in-tree modules if any were collected
+          if [ -n "$(find modules -type f -print -quit 2>/dev/null)" ]; then
+            (cd modules && zip -r9 ../modules-intree.zip .)
+            FILES+=(modules-intree.zip)
+          else
+            echo "[WARN]: no in-tree modules were collected, skipping modules-intree.zip"
+          fi
 
           if [ -f socko.img ]; then
             FILES+=(socko.img)
           fi
-          
+
           echo "[INFO]: Creating release ${TAG} with: ${FILES[*]}"
           gh release create "$TAG" "${FILES[@]}" \
             --repo "$GITHUB_REPOSITORY" \
