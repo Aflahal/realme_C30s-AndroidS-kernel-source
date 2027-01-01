@@ -110,7 +110,7 @@ jobs:
             sprd_cpp:drivers/modules/common/camera/cpp:NONE
             pvrsrvkm:drivers/modules/kernel5.4/gpu/rogue/driver/build/linux/sharkl3_android:NONE
             chipone-tddi:drivers/modules/kernel5.4/input/touchscreen/chipone_tddi_k630:NONE
-            focaltech_ft8756_spi_ts:drivers/modules/kernel5.4/input/touchscreen/focaltech_ft8756_spi:NONE
+            #focaltech_ft8756_spi_ts:drivers/modules/kernel5.4/input/touchscreen/focaltech_ft8756_spi:NONE
             sprd_fm:drivers/modules/kernel5.4/wcn/fm/driver:NONE
             sprdbt_tty:drivers/modules/kernel5.4/wcn/bluetooth/driver:NONE
             microarray_fp:drivers/modules/kernel5.4/input/fingerprint/microarray:NONE
@@ -880,7 +880,10 @@ jobs:
 
           echo "[INFO]: Replacing contents with the new modules..."
           sudo find "$MNT" -mindepth 1 -delete
-          sudo cp "$MODULES_DIR"/* "$MNT"/
+
+          # Out-of-tree (extra/) and in-tree (kernel/) modules, flat layout
+          KO_ROOT="$W/modules_out/lib/modules/$KERNEL_VERSION"
+          sudo find "$KO_ROOT/extra" "$KO_ROOT/kernel" -name '*.ko' -exec cp -t "$MNT" {} +
           sudo find "$MNT" -maxdepth 1 -type f -exec chmod 644 {} +
 
           if [ -n "$LABEL_HEX" ]; then
@@ -902,67 +905,6 @@ jobs:
           sudo e2fsck -fn "$W/build/socko.img" || echo "::warning::e2fsck reported issues with socko.img"
           python3 "$TOOLS/avb/avbtool.py" info_image --image "$W/build/socko.img" || echo "::warning::No AVB footer found in socko.img"
           ls -l "$W/build/socko.img"
-
-      - name: Collect selected in-tree modules
-        env:
-          # Paths or globs relative to lib/modules/<release>, space separated.
-          # Entries that were not built are skipped with a warning: depending on the
-          # defconfig these features are built-in (=y) or disabled, so no .ko exists.
-          INTREE_MODULES: >-
-            kernel/fs/incfs/incrementalfs.ko
-            kernel/kernel/kheaders.ko
-            kernel/kernel/trace/*.ko
-            kernel/drivers/unisoc_platform/audio/sprd/snd-soc-sprd-card.ko
-            kernel/drivers/unisoc_platform/audio/sprd/snd-soc-sprd-i2s-card.ko
-            kernel/drivers/unisoc_platform/sprdwcn/wcn_bsp.ko
-            kernel/drivers/unisoc_platform/sprd_gnss/gnss_common_ctl/gnss_common_ctl_all.ko
-            kernel/drivers/unisoc_platform/sprd_gnss/gnss_pmnotify_ctl/gnss_pmnotify_ctl.ko
-            kernel/drivers/unisoc_platform/wlan/sc2332/sc2332_sipc_wlan.ko
-            kernel/drivers/unisoc_platform/wlan/common/sprd_wlan.ko
-            kernel/drivers/devfreq/sprd/sprd_ddr_dvfs.ko
-            
-        run: |
-          set -euo pipefail
-          # A glob that matches nothing expands to an empty list instead of itself
-          shopt -s nullglob
-
-          # Use the real kernel release (e.g. 4.14.200), never a hardcoded one
-          KERNEL_VERSION=$(awk '{print $3}' "$GITHUB_WORKSPACE/out/include/generated/utsrelease.h" | tr -d '"')
-          SRC="$GITHUB_WORKSPACE/modules_out/lib/modules/$KERNEL_VERSION"
-          DEST="$GITHUB_WORKSPACE/build/modules/lib/modules/$KERNEL_VERSION"
-          mkdir -p "$DEST"
-
-          cd "$SRC"
-
-          echo "--> Modules installed by this build:"
-          find . -name '*.ko' | sort
-
-          # Split the list without expanding the globs yet
-          read -r -a patterns <<< "$INTREE_MODULES"
-
-          collected=0
-          for pattern in "${patterns[@]}"; do
-            # Unquoted on purpose: the glob is expanded here. A literal path that does
-            # not exist is returned as-is, so every match is checked for existence below.
-            matches=( $pattern )
-            found=0
-            for f in "${matches[@]}"; do
-              if [ -e "$f" ]; then
-                cp --parents "$f" "$DEST/"
-                collected=$((collected + 1))
-                found=1
-              fi
-            done
-            if [ "$found" -eq 0 ]; then
-              echo "[WARN]: not built in this config, skipping: $pattern"
-            fi
-          done
-
-          # Module metadata (uncomment what you need)
-          # cp modules.alias modules.dep modules.softdep "$DEST/"
-
-          echo "--> Collected ${collected} module(s):"
-          find "$DEST" -type f | sort
 
       - name: Publish to GitHub Release
         env:
@@ -987,18 +929,13 @@ jobs:
           (cd dtb && zip -r9 ../dtb.zip .)
           FILES+=(dtb.zip)
 
-          # zip fails on an empty directory, so only publish the in-tree modules if any were collected
-          if [ -n "$(find modules -type f -print -quit 2>/dev/null)" ]; then
-            (cd modules && zip -r9 ../modules-intree.zip .)
-            FILES+=(modules-intree.zip)
-          else
-            echo "[WARN]: no in-tree modules were collected, skipping modules-intree.zip"
-          fi
+          # Full module tree, for manual testing
+          FILES+=("modules-${GITHUB_RUN_ID}.zip")
 
           if [ -f socko.img ]; then
             FILES+=(socko.img)
           fi
-
+          
           echo "[INFO]: Creating release ${TAG} with: ${FILES[*]}"
           gh release create "$TAG" "${FILES[@]}" \
             --repo "$GITHUB_REPOSITORY" \
