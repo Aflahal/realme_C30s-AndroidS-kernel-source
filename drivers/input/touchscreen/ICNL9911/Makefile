@@ -9,22 +9,22 @@
 #
 
 
-#KO_MODULE_NAME := chipone-tddi
-#KO_MODULE_OUT := $(BSP_MODULES_OUT)/$(KO_MODULE_NAME)
-#KO_MODULE_KBUILD := $(CURDIR)/Kbuild
+KO_MODULE_NAME := chipone-tddi
+KO_MODULE_OUT := $(BSP_MODULES_OUT)/$(KO_MODULE_NAME)
+KO_MODULE_KBUILD := $(CURDIR)/Kbuild
 
-#.PHONY: modules modules_install clean
-#modules:
-#	@ln -snf $(CURDIR) $(KO_MODULE_OUT)/source
-#	$(MAKE) -C $(BSP_KERNEL_PATH) M=$(KO_MODULE_OUT) src=$(CURDIR) $@
+.PHONY: modules modules_install clean
+modules:
+	@ln -snf $(CURDIR) $(KO_MODULE_OUT)/source
+	$(MAKE) -C $(BSP_KERNEL_PATH) M=$(KO_MODULE_OUT) src=$(CURDIR) $@
 
-#modules_install:
-#	$(MAKE) -C $(BSP_KERNEL_PATH) M=$(KO_MODULE_OUT) $@
+modules_install:
+	$(MAKE) -C $(BSP_KERNEL_PATH) M=$(KO_MODULE_OUT) $@
 
 ## Remove the out directory wholly
-#clean:
-#	@#$(MAKE) -C $(BSP_KERNEL_PATH) M=$(KO_MODULE_OUT) src=$(CURDIR) $@
-#	rm -rf $(KO_MODULE_OUT)
+clean:
+	@#$(MAKE) -C $(BSP_KERNEL_PATH) M=$(KO_MODULE_OUT) src=$(CURDIR) $@
+	rm -rf $(KO_MODULE_OUT)
 
 sprd-cts-y += \
 	cts_charger_detect.o \
