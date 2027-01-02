@@ -900,29 +900,57 @@ jobs:
           python3 "$TOOLS/avb/avbtool.py" info_image --image "$W/build/socko.img" || echo "::warning::No AVB footer found in socko.img"
           ls -l "$W/build/socko.img"
 
-      - name: Collect all in-tree modules (flat)
+      - name: Collect all modules (in-tree + socko, flat)
         run: |
           set -euo pipefail
 
           # Use the real kernel release (e.g. 5.4.147), never a hardcoded one
           KERNEL_VERSION=$(awk '{print $3}' "$GITHUB_WORKSPACE/out/include/generated/utsrelease.h" | tr -d '"')
           SRC="$GITHUB_WORKSPACE/modules_out/lib/modules/$KERNEL_VERSION"
+          STAGE_ROOT="${RUNNER_TEMP}/flat_mod_root"
+          STAGE="$STAGE_ROOT/lib/modules/$KERNEL_VERSION"
           DEST="$GITHUB_WORKSPACE/build/modules"
-          mkdir -p "$DEST"
 
-          # Find all in-tree .ko files (exclude out-of-tree 'extra' dir) and copy them flat into $DEST
-          collected=0
+          rm -rf "$STAGE_ROOT" "$DEST"
+          mkdir -p "$STAGE" "$DEST"
+
+          # 1. Copy all in-tree .ko files (flat)
+          intree_count=0
           while IFS= read -r -d '' ko; do
-            cp -f "$ko" "$DEST/"
-            collected=$((collected + 1))
+            cp -f "$ko" "$STAGE/"
+            intree_count=$((intree_count + 1))
           done < <(find "$SRC" -path "$SRC/extra" -prune -o -type f -name '*.ko' -print0)
 
-          # Copy module metadata files (modules.dep, modules.alias, modules.softdep, etc.)
-          find "$SRC" -maxdepth 1 -type f -name 'modules.*' -exec cp -f {} "$DEST/" \;
+          # 2. Copy all out-of-tree / socko .ko files from extra/ (flat)
+          extra_count=0
+          if [ -d "$SRC/extra" ]; then
+            while IFS= read -r -d '' ko; do
+              cp -f "$ko" "$STAGE/"
+              extra_count=$((extra_count + 1))
+            done < <(find "$SRC/extra" -type f -name '*.ko' -print0)
+          fi
 
-          echo "--> Collected ${collected} in-tree module(s) and metadata into $DEST:"
+          # 3. Copy metadata needed by depmod (flatten paths in modules.order)
+          for f in modules.builtin modules.builtin.modinfo; do
+            if [ -f "$SRC/$f" ]; then
+              cp -f "$SRC/$f" "$STAGE/$f"
+            fi
+          done
+          touch "$STAGE/modules.builtin.modinfo"
+
+          if [ -f "$SRC/modules.order" ]; then
+            sed 's|.*/||' "$SRC/modules.order" > "$STAGE/modules.order"
+          fi
+
+          # 4. Regenerate flat modules.dep, modules.alias, modules.softdep, and .bin files
+          echo "[INFO]: Running depmod for flat module layout..."
+          depmod -a -b "$STAGE_ROOT" "$KERNEL_VERSION"
+
+          # 5. Copy everything (all .ko + regenerated modules.*) to build/modules/
+          cp -af "$STAGE"/. "$DEST/"
+
+          echo "--> Collected ${intree_count} in-tree + ${extra_count} socko/extra module(s) and metadata in $DEST:"
           ls -lh "$DEST"
-
 
       - name: Publish to GitHub Release
         env:
