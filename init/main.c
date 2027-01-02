@@ -1258,12 +1258,11 @@ static bool __init dbg_is_normal_mode(void)
 
 static bool __init dbg_is_recovery_mode(void)
 {
-	if (!saved_command_line ||
-	    strstr(saved_command_line, "androidboot.mode=recovery") ||
-	    strstr(saved_command_line, "boot_mode=recovery") ||
-		return true;
+	if (!saved_command_line)
+		return false;
 
-	return false;
+	return strstr(saved_command_line, "androidboot.mode=recovery") ||
+	       strstr(saved_command_line, "boot_mode=recovery");
 }	
 
 #if 0
