@@ -1265,7 +1265,6 @@ static bool __init dbg_is_recovery_mode(void)
 	       strstr(saved_command_line, "boot_mode=recovery");
 }	
 
-#if 0
 static int __init dbg_adi_read(void __iomem *base, u32 offset, u32 *val_out)
 {
 	int timeout = 2000;
@@ -1358,7 +1357,6 @@ static void __init dbg_adi_arm_wdt_35s(void)
 out:
 	iounmap(base);
 }
-#endif
 
 int __init_or_module do_one_initcall(initcall_t fn)
 {
