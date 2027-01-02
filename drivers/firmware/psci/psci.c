@@ -518,21 +518,23 @@ static int __init psci_probe(void)
 		psci_init_system_reset2();
 	}
 
-	/* DEBUG : Slot 0 white, slot 1-4 black, then continue boot */
-	int chunk, off;
-	u32 __iomem *fb;
+	/* DEBUG : slot 0 white, the rest black, then continue boot */
+	{
+		int chunk, off;
+		u32 __iomem *fb;
 
-	for (chunk = 0; chunk < 19; chunk++) {
-		fb = early_ioremap(0xfd580000ULL + (chunk * 0x10000ULL),
-			0x10000);
-		if (!fb)
-			break;
-		for (off = 0; off < (0x10000 / 4); off++)
-			writel_relaxed((chunk == 0) ? 0xffffffffU : 0x00000000U,
-				fb + off);
-		early_iounmap(fb, 0x10000);
+		for (chunk = 0; chunk < 24; chunk++) {
+			fb = early_ioremap(0xfd580000ULL + (chunk * 0x10000ULL),
+					   0x10000);
+			if (!fb)
+				break;
+			for (off = 0; off < (0x10000 / 4); off++)
+				writel_relaxed((chunk == 0) ? 0xffffffffU : 0x00000000U,
+					       fb + off);
+			early_iounmap(fb, 0x10000);
+		}
+		wmb();
 	}
-	wmb();
 	return 0;
 }
 
