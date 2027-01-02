@@ -1242,20 +1242,6 @@ static inline void do_trace_initcall_finish(initcall_t fn, int ret)
 
 static bool dbg_in_level6;
 
-static bool __init dbg_is_normal_mode(void)
-{
-	if (!saved_command_line ||
-	    strstr(saved_command_line, "androidboot.mode=recovery") ||
-	    strstr(saved_command_line, "androidboot.mode=charger") ||
-	    strstr(saved_command_line, "androidboot.mode=cali") ||
-	    strstr(saved_command_line, "androidboot.mode=autotest") ||
-	    strstr(saved_command_line, "boot_mode=recovery") ||
-	    strstr(saved_command_line, "boot_mode=charger"))
-		return false;
-
-	return true;
-}
-
 static bool __init dbg_is_recovery_mode(void)
 {
 	if (!saved_command_line)
