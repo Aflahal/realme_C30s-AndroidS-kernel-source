@@ -606,8 +606,7 @@ static int sprd_adi_probe(struct platform_device *pdev)
 		return -EINVAL;
 	}
 
-	dbg_fb_mark(3, 0xffffffffU, true); /* Slot 3: first sprd_adi_probe (zebra) */
-
+	dbg_fb_mark(10, 0xffffffffU, true);
 	pdev->id = of_alias_get_id(np, "spi");
 	num_chipselect = (__force u16)of_get_child_count(np);
 
@@ -680,7 +679,7 @@ static int sprd_adi_probe(struct platform_device *pdev)
 
 	g_sadi = sadi;
 
-	dbg_fb_mark(4, 0xffffffffU, false); /* Slot 4: finish sprd_adi_probe (white) */
+	dbg_fb_mark(11, 0xffffffffU, false);
 	return 0;
 
 put_ctlr:
